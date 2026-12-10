@@ -1,21 +1,25 @@
-from openDAM.model.dam import DAM
-
-from pyomo.core.base import Constraint, summation, Objective, minimize, ConstraintList, \
-    ConcreteModel, Set, RangeSet, Reals, Binary, NonNegativeReals, Var, maximize, Suffix
-from pyomo.core.kernel import value  # Looks like value method changed location in new pyomo version ?
-from pyomo.environ import *  # Must be kept
-from pyomo.opt import ProblemFormat, SolverStatus, TerminationCondition
-
-import openDAM.conf.options as options
-
+import itertools
 import logging
-
 import time
 
-import itertools
+from pyomo.environ import *  # Must be kept
+from pyomo.opt import SolverFactory, SolverManagerFactory, TerminationCondition
+
+from openDAM.model.dam import DAM
+import openDAM.conf.options as options
 
 
 class PUN_DAM(DAM):
+    """Day-ahead market clearing model with Uniform Purchase Price (PUN) and curtailable block orders.
+
+    Implements the single-level MILP reformulation of the bilevel UPP + curtailable block order
+    problem described in:
+
+        Savelli, I., Cornélusse, B., Giannitrapani, A., Paoletti, S., & Vicino, A. (2018).
+        A new approach to electricity market clearing with uniform purchase price and curtailable block orders.
+        *Applied Energy*, 226, 618–630. https://doi.org/10.1016/j.apenergy.2018.06.003
+    """
+
     def __init__(self, day, zones, curves, blockOrders, punOrders, connections=None, priceCap=(0, 3000), loader=None):
         DAM.__init__(self, day, zones, curves, blockOrders, connections, priceCap)
 
@@ -70,7 +74,7 @@ class PUN_DAM(DAM):
         model.periods = Set(initialize=book.periods)
         maxPeriod = max(book.periods)
         model.bids = Set(initialize=range(len(book.bids)))
-        model.L = Set(initialize=self.zones.keys())
+        model.L = Set(initialize=list(self.zones.keys()))
         model.Lpun = Set(initialize=pun_zones)
         model.LpunExt = Set(initialize=[z for z in self.zones if z in pun_zones or self.zones[z].name == "ROSN"])
         model.demandBids = Set(
@@ -313,18 +317,16 @@ class PUN_DAM(DAM):
                     if previous_order.price > next_order.price:  # two orders can have the same price
                         horizontal_price = next_order.price
                         previous_id = self.pun_orders_ids[previous_order]
-                        while horizontal_price == next_order.price:
+                        while True:
                             next_id = self.pun_orders_ids[next_order]
                             mo_expr = (model.uek[next_id] <= model.ugk[previous_id] - model.ugk[next_id])
 
                             merit_order_idx += 1
                             setattr(model, "price_order_%d" % merit_order_idx, Constraint(expr=mo_expr))
-                            if pun_orders_sorted_by_price:
-                                stored_order = next_order
+                            if pun_orders_sorted_by_price and pun_orders_sorted_by_price[0].price == horizontal_price:
                                 next_order = pun_orders_sorted_by_price.pop(0)
                             else:
                                 break
-                        next_order = stored_order
 
                     previous_order = next_order
 
@@ -394,7 +396,7 @@ class PUN_DAM(DAM):
                                     continue
 
                                 # zones connected with 1, 2, 3, or 4 middle zones
-                                remaining_zones = model.LpunExt.data() - set([i, j])
+                                remaining_zones = set(model.LpunExt) - {i, j}
 
                                 middle_zones = set((z1, z2, z3, z4) for (z1, z2, z3, z4)
                                                 in itertools.product(remaining_zones, remaining_zones, remaining_zones, remaining_zones)
@@ -1089,24 +1091,29 @@ class PUN_DAM(DAM):
         """
         Simple strategy: just call the solver
         """
-        results = options.SOLVER.solve(self.model, tee=VERBOSE)
+        results = options.SOLVER.solve(self.model, tee=VERBOSE, load_solutions=False)
 
-        # Detect infeasibility and relax feas. parameter
-        if results.solver.termination_condition == \
-                TerminationCondition.infeasible:
-            logging.info("Relaxing feasibility parameter.")
-            feas = options.SOLVER.options["simplex tolerances feasibility"]
-            options.SOLVER.options["simplex tolerances feasibility"] = 1e-6
-            results = options.SOLVER.solve(self.model, tee=VERBOSE)
-            logging.info("Restoring feasibility parameter.")
-            options.SOLVER.options["simplex tolerances feasibility"] = feas
+        # Detect infeasibility (or Gurobi infeasibleOrUnbounded under tight tolerances) and relax tolerances
+        if results.solver.termination_condition in (
+            TerminationCondition.infeasible,
+            TerminationCondition.infeasibleOrUnbounded,
+        ):
+            logging.info("Relaxing feasibility and optimality tolerances to 1e-6.")
+            feas = options.get_feasibility_tolerance()
+            opt = options.get_optimality_tolerance()
+            options.set_tolerances(optimality=1e-6, feasibility=1e-6)
+            results = options.SOLVER.solve(self.model, tee=VERBOSE, load_solutions=False)
+            logging.info("Restoring tolerances.")
+            options.set_tolerances(optimality=opt, feasibility=feas)
 
-        if len(self.model.solutions) != 0:
+        if options.has_solution(results):
+            self.model.solutions.load_from(results)
             self.t_solve = time.time() - self.t_solve_init
             logging.info("Time: %.2f" % self.t_solve)
             self._build_solution(results)
         else:
             self.exportModel()
+            raise RuntimeError('No solution found when clearing the day-ahead energy market.')
 
     def solve_with_neos(self):
         """
@@ -1146,10 +1153,11 @@ class PUN_DAM(DAM):
             logging.info("Error: Solver Termination Condition: %s" % results.solver.termination_condition)
 
     def advanced_solve(self, VERBOSE):
-        """
-        First solve without the PUN constraints. Determine a weighted average price approximationfor the PUN
-        Second, solve on a reduced price window around those prices
-        Finally, solve over the remaining possibilities, with a good starting point obtained at step 2.
+        """Solve the PUN MILP via the 3-phase Advanced Solution Method (ASM).
+
+        1. Solve a PUN-relaxed LP to estimate hourly PUN prices.
+        2. Fix PUN binary variables outside a +/-1 EUR/MWh window around the estimate to build a warm start.
+        3. Unfix the window and solve the full MILP to proven optimality (falling back to :meth:`simple_solve` if Phase 1 is infeasible).
         """
 
         logging.info("Advanced solution method (ASM)")
@@ -1163,13 +1171,18 @@ class PUN_DAM(DAM):
         self.t_solve_init = time.time()
         logging.info("Reset time to exclude model generation.")
 
-        dam_relaxed.solve(VERBOSE=True, strategy='Simple')
+        try:
+            dam_relaxed.solve(VERBOSE=VERBOSE, strategy='Simple')
+        except RuntimeError:
+            logging.warning("ASM phase 1 (relaxed PUN) failed; falling back to Simple solve.")
+            self.t_solve_init = time.time()
+            return self.simple_solve(VERBOSE)
 
         # Retrieve relaxed PUN prices from relaxed model
         relaxed_prices_by_period = dam_relaxed.prices(0)
         pun_prices = dam_relaxed.pun_prices()
         estimated_pun_prices_ranges = {}
-        for p, v in relaxed_prices_by_period.iteritems():
+        for p, v in relaxed_prices_by_period.items():
             estimated_pun_prices_ranges[p] = [v - 1.0, v + 1.0]
 
         logging.info("Estimated PUN price ranges : %s" % estimated_pun_prices_ranges)
@@ -1178,14 +1191,21 @@ class PUN_DAM(DAM):
 
         self.fix_window(self.model, estimated_pun_prices_ranges)
         heuristic_sol = False
-        warm_file = "warmstart.sol"
 
-        stored_gap = options.SOLVER.options["mip tolerances mipgap"]
-        options.SOLVER.options["mip tolerances mipgap"] = 1e-6
-        options.SOLVER.solve(self.model, tee=VERBOSE, keepfiles=True, solnfile=warm_file)
-        options.SOLVER.options["mip tolerances mipgap"] = stored_gap
+        stored_gap = options.get_mip_gap()
+        options.set_mip_gap(1e-6)
+        if options.SOLVER_NAME == 'gurobi':
+            results_phase2 = options.SOLVER.solve(self.model, tee=VERBOSE, load_solutions=False)
+        else:
+            warm_file = "warmstart.sol"
+            results_phase2 = options.SOLVER.solve(
+                self.model, tee=VERBOSE, keepfiles=True, solnfile=warm_file, load_solutions=False
+            )
+        if stored_gap is not None:
+            options.set_mip_gap(stored_gap)
 
-        if len(self.model.solutions) != 0:
+        if options.has_solution(results_phase2):
+            self.model.solutions.load_from(results_phase2)
             heuristic_sol = True
             self.t_solve = time.time() - self.t_solve_init
             logging.info("Time: %.2f" % self.t_solve)
@@ -1195,17 +1215,43 @@ class PUN_DAM(DAM):
         self.nbinvar = self.nbinvar_initial
 
         self.fix_window(self.model)
-        results = options.SOLVER.solve(self.model, tee=VERBOSE, keepfiles=False,
-                             solnfile="full.sol", logfile="full.log",
-                             warmstart=heuristic_sol, warmstart_file=warm_file)
 
-        if len(self.model.solutions) != 0:
+        def _solve_phase3(warmstart):
+            if options.SOLVER_NAME == 'gurobi':
+                return options.SOLVER.solve(
+                    self.model, tee=VERBOSE, warmstart=warmstart, load_solutions=False
+                )
+            return options.SOLVER.solve(
+                self.model,
+                tee=VERBOSE,
+                keepfiles=False,
+                solnfile="full.sol",
+                logfile="full.log",
+                warmstart=warmstart,
+                warmstart_file="warmstart.sol",
+                load_solutions=False,
+            )
+
+        results = _solve_phase3(heuristic_sol)
+        if results.solver.termination_condition in (
+            TerminationCondition.infeasible,
+            TerminationCondition.infeasibleOrUnbounded,
+        ):
+            logging.info("Phase 3 infeasible under tight tolerances; relaxing to 1e-6.")
+            feas = options.get_feasibility_tolerance()
+            opt = options.get_optimality_tolerance()
+            options.set_tolerances(optimality=1e-6, feasibility=1e-6)
+            results = _solve_phase3(heuristic_sol)
+            options.set_tolerances(optimality=opt, feasibility=feas)
+
+        if options.has_solution(results):
+            self.model.solutions.load_from(results)
             self.t_solve = time.time() - self.t_solve_init
             logging.info("Time: %.2f" % self.t_solve)
             self._build_solution(results)
         else:
             self.exportModel()
-            raise Exception('No solution found when clearing the day-ahead energy market.')
+            raise RuntimeError('No solution found when clearing the day-ahead energy market.')
 
     def _build_solution(self, results=None):
         """
@@ -1214,9 +1260,8 @@ class PUN_DAM(DAM):
         model = self.model
         book = self.orders
 
-        self.absolute_gap = 1e9
+        self.absolute_gap = options.get_absolute_gap(results)
         if results:
-            self.absolute_gap = results["Problem"][0]["Upper bound"] - results["Problem"][0]["Lower bound"]
             if hasattr(results, "neos"): # NEOS does not report upper and lower values
                 self.solver_message = results["Solver"][0]["Message"]
                 logging.info("Solver Message : %s" % self.solver_message)
@@ -1231,13 +1276,12 @@ class PUN_DAM(DAM):
         logging.info("welfare: %.2f" % value(self.welfare))
 
         self.expansion = False
-        try:
+        if not self.relax_PUN:
             for p in model.udk:
-                if value(model.udk[p]) == 1:
+                val = value(model.udk[p])
+                if val is not None and val > 0.5:
                     self.expansion = True
                     break
-        except Exception as e:
-            print(e)
 
         for i in model.demandBids:
             bid = book.bids[i]
@@ -1317,8 +1361,17 @@ class PUN_DAM(DAM):
             average_price = {}
             for t in book.periods:
                 total_pun_macthed = sum([pun_matched[l][t] for l in model.Lpun])
-                average_price[t] = sum([model.pZi[l, t].value * pun_matched[l][t] for l in model.Lpun]) \
-                                   / total_pun_macthed
+                if total_pun_macthed > 0:
+                    average_price[t] = (
+                        sum([model.pZi[l, t].value * pun_matched[l][t] for l in model.Lpun])
+                        / total_pun_macthed
+                    )
+                else:
+                    average_price[t] = (
+                        sum([model.pZi[l, t].value for l in model.Lpun]) / len(model.Lpun)
+                        if len(model.Lpun) > 0
+                        else 0.0
+                    )
 
             book.prices.update({0: {t: average_price[t] for t in book.periods}})
 

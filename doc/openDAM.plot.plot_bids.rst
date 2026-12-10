@@ -1,7 +1,7 @@
-openDAM\.plot\.plot\_bids module
-================================
+openDAM.plot.plot\_bids module
+==============================
 
 .. automodule:: openDAM.plot.plot_bids
-    :members:
-    :undoc-members:
-    :show-inheritance:
+   :members:
+   :show-inheritance:
+   :undoc-members:

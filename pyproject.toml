@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openDAM"
+version = "1.1.0"
+description = "Day-ahead electricity market clearing model with complex orders and PUN"
+readme = "README.rst"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = [
+    "pyomo>=6.7",
+    "gurobipy>=13.0,<14",
+    "pandas>=2.0",
+    "numpy>=1.26",
+    "matplotlib>=3.8",
+    "lxml>=5.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+docs = [
+    "sphinx>=7.0",
+    "sphinx-book-theme>=1.1",
+]
+
+[project.scripts]
+openDAM = "openDAM.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["openDAM*"]
+
+[tool.pytest.ini_options]
+testpaths = ["openDAM/test"]
+python_files = ["test*.py"]

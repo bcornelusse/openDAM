@@ -100,3 +100,17 @@ ENV/
 # mypy
 .mypy_cache/
 doc/_build
+
+# OS / Editor
+.DS_Store
+
+# Solver / runtime / local data artifacts
+gurobi.log
+damClearing.lp
+warmstart.sol
+full.sol
+data/*.sqlite3
+data/results*/
+data/gme_*/
+data/paper_results/
+openDAM/original_paper/

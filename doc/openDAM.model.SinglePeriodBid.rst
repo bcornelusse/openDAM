@@ -1,7 +1,7 @@
-openDAM\.model\.SinglePeriodBid module
-======================================
+openDAM.model.SinglePeriodBid module
+====================================
 
 .. automodule:: openDAM.model.SinglePeriodBid
-    :members:
-    :undoc-members:
-    :show-inheritance:
+   :members:
+   :show-inheritance:
+   :undoc-members:

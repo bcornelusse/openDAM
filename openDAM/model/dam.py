@@ -1,27 +1,18 @@
-from __future__ import division
-
+import logging
 import time
+from abc import ABC, abstractmethod
 
-from pyomo.core.base import Constraint, summation, Objective, minimize, ConstraintList, \
-    ConcreteModel, Set, RangeSet, Reals, Binary, NonNegativeReals, Var, maximize, Suffix
-from pyomo.core.kernel import value  # Looks like value method changed location in new pyomo version ?
 from pyomo.environ import *  # Must be kept
 from pyomo.opt import ProblemFormat, SolverStatus, TerminationCondition
-
-import logging
 
 from openDAM.model.OrdersBook import *
 import openDAM.conf.options as options
 
-from abc import ABCMeta, abstractmethod
 
-
-class DAM:
+class DAM(ABC):
     """
     Model of the day-head electricity market coupling problem
     """
-
-    __metaclass__ = ABCMeta
 
     def __init__(self, day, zones, curves, blockOrders, connections=None, priceCap=(0, 3000)):
         if connections is None:
@@ -42,6 +33,9 @@ class DAM:
 
         self.t_solve = 0.0
         self.nbinvar = 0
+        self.welfare = 0.0
+        self.expansion = False
+        self.absolute_gap = 0.0
 
         self.model = None
 
@@ -65,7 +59,7 @@ class DAM:
 
         startId = self.orders.get_last_id()
         endId = startId + len(bids)
-        newBidsIds = range(startId, endId)
+        newBidsIds = list(range(startId, endId))
         self.orders.extend(bids)
 
         if bid.type == 'CO':

@@ -1,16 +1,17 @@
-from openDAM.model.dam import DAM
+import logging
+import time
 
-from pyomo.core.base import Constraint, summation, Objective, minimize, ConstraintList, \
-    ConcreteModel, Set, RangeSet, Reals, Binary, NonNegativeReals, Var, maximize, Suffix
-from pyomo.core.kernel import value # Looks like value method changed location in new pyomo version ?
 from pyomo.environ import *  # Must be kept
-from pyomo.opt import ProblemFormat, SolverStatus, TerminationCondition
 
+from openDAM.model.dam import DAM
 import openDAM.conf.options as options
 
-import logging
-
 class COMPLEX_DAM(DAM):
+    """Day-ahead market clearing model with Iberian-style complex orders and block bids.
+
+    Supports Minimum Income Condition (MIC), upward/downward load-gradient ramping constraints,
+    scheduled stop periods, and paradoxically rejected order analysis.
+    """
 
     def __init__(self, day, zones, curves, blockOrders, complexOrders, connections=None, priceCap=(0, 3000)):
         DAM.__init__(self, day, zones, curves, blockOrders, connections, priceCap)
@@ -159,10 +160,17 @@ class COMPLEX_DAM(DAM):
                     export += m.f[c, 1, t] - m.f[c, 2, t]
                 elif self.connections[c - 1].to_id == l:
                     export += m.f[c, 2, t] - m.f[c, 1, t]
+            if (
+                isinstance(balanceExpr[l][t], (int, float))
+                and balanceExpr[l][t] == 0.0
+                and isinstance(export, (int, float))
+                and export == 0.0
+            ):
+                return Constraint.Skip
             return balanceExpr[l][t] == export
 
         if options.PRIMAL:
-            model.balance = Constraint(model.L * book.periods, rule=balanceCstr)
+            model.balance = Constraint(model.L, model.periods, rule=balanceCstr)
 
         # Surplus of single period bids
         def sBidSurplus(m, i):  # For the "usual" step orders
@@ -212,7 +220,7 @@ class COMPLEX_DAM(DAM):
             bidVolume = -sum(bid.volumes.values())
             bigM = (self.priceCap[1] - self.priceCap[0]) * bidVolume  # FIXME tighten BIGM
             return m.s[i] + sum([m.pi[bid.location, t] * -v for t, v in
-                                 bid.volumes.items()]) >= bid.cost * bidVolume + bigM * (
+                                 bid.volumes.items()]) >= bid.price * bidVolume + bigM * (
                 1 - m.xb[i])
 
         if options.DUAL:
@@ -334,12 +342,15 @@ class COMPLEX_DAM(DAM):
             fixedComplexOrders = {}
 
         logging.info('Solving day %d' % self.day_id)
+        t_start = time.time()
 
-        if options.SOLVER_NAME == 'gurobi':
-            options.SOLVER.options['cutoff'] = cutoff
-        elif cutoff > -1.0:
-            logging.warn("Specifying a cutoff value is implemented for Gurobi only.")
-        # FIXME This should be generalized for other solvers, should probably create a clean mapping of the main parameters for the different solvers in another place.
+        if cutoff is not None and cutoff > -1.0:
+            if options.SOLVER_NAME == 'gurobi':
+                options.set_cutoff(cutoff)
+            else:
+                logging.warning("Specifying a cutoff value is implemented for Gurobi only.")
+        else:
+            options.set_cutoff(None)
 
         if options.APPLY_MIC:
             for i in self.model.cBids:
@@ -356,14 +367,18 @@ class COMPLEX_DAM(DAM):
                 self.model.xc[o].fixed = True
 
         # Solve
-        options.SOLVER.solve(self.model, tee=VERBOSE)
-        if len(self.model.solutions) == 0:
+        results = options.SOLVER.solve(self.model, tee=VERBOSE, load_solutions=False)
+        if not options.has_solution(results):
             self.exportModel()
-            raise Exception('No solution found when clearing the day-ahead energy market.')
+            raise RuntimeError('No solution found when clearing the day-ahead energy market.')
+
+        self.model.solutions.load_from(results)
+        self.t_solve = time.time() - t_start
+        self.absolute_gap = options.get_absolute_gap(results)
 
         # Load results
         if options.PRIMAL and options.DUAL:
-            self._build_solution()
+            self._build_solution(results)
             self._checkSolution()
 
     def _build_solution(self, results=None):
@@ -418,9 +433,9 @@ class COMPLEX_DAM(DAM):
             bid.acceptance = model.xb[i].value
 
             if xb > options.EPS:
-                supplydemand = "SUPPLY" if bid.volumes[0] > 0 else "DEMAND"
+                supplydemand = "SUPPLY" if bid.total_volume() > 0 else "DEMAND"
                 for t, v in bid.volumes.items():
-                    book.volumes[bid.location][t] += v
+                    book.volumes[supplydemand][bid.location][t] += v * xb
 
         for i in model.cBids:
             # logging.info('building solution for complex %d' % i)
@@ -461,7 +476,7 @@ class COMPLEX_DAM(DAM):
         if VERBOSE:
             logging.debug("Paradoxically rejected complex orders:")
             for c in PRcomplexOrders:
-                logging.debug(c.complex_id, c.FT, c.VT, c.tentativeIncome, c.tentativeVolumes)
+                logging.debug("%s %s %s %s %s", c.complex_id, c.FT, c.VT, c.tentativeIncome, c.tentativeVolumes)
 
         return PRcomplexOrders
 

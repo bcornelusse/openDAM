@@ -1,10 +1,11 @@
-openDAM\.dataio package
-=======================
+openDAM.dataio package
+======================
 
 Submodules
 ----------
 
 .. toctree::
+   :maxdepth: 4
 
    openDAM.dataio.GME_xml_importer
    openDAM.dataio.create_dam_db_from_csv
@@ -16,6 +17,6 @@ Module contents
 ---------------
 
 .. automodule:: openDAM.dataio
-    :members:
-    :undoc-members:
-    :show-inheritance:
+   :members:
+   :show-inheritance:
+   :undoc-members:

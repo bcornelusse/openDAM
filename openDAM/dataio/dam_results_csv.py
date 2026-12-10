@@ -56,7 +56,12 @@ class CSV_writer:
         logging.info('Updating results for day %d' % day)
 
         if not hasattr(dam, "solver_message"):
-            self.welfare.write('%d,%f,%.2f,%d,%d, %.2f\n' % (day, dam.welfare, dam.t_solve, dam.nbinvar, dam.expansion, dam.absolute_gap))
+            gap_str = (
+                "%.2f" % dam.absolute_gap
+                if isinstance(dam.absolute_gap, (int, float))
+                else str(dam.absolute_gap)
+            )
+            self.welfare.write('%d,%f,%.2f,%d,%d, %s\n' % (day, dam.welfare, dam.t_solve, dam.nbinvar, dam.expansion, gap_str))
         else:
             self.welfare.write('%d,%f,%.2f,%d,%d, %s\n' % (day, dam.welfare, dam.t_solve, dam.nbinvar, dam.expansion, dam.solver_message))
 
@@ -110,4 +115,5 @@ class CSV_writer:
         self.prices.close()
         self.line.close()
         self.complex.close()
+        self.block.close()
         self.pun.close()

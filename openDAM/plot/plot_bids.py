@@ -7,7 +7,10 @@ FONT_SIZE = 9
 
 
 class BidPlotter:
+    """Plot aggregated PUN, supply, and demand step curves per bidding zone."""
+
     def __init__(self, dam, path, case):
+        """Initialize a plotter writing PDFs into a timestamped folder under ``path``."""
         self.dam = dam
         self.case_ = case
 
@@ -18,14 +21,14 @@ class BidPlotter:
 
     def plot(self, locations=None):
         if locations is None:
-            locations = self.dam.zones.keys()
+            locations = list(self.dam.zones.keys())
 
         n_subplots = len(locations)
 
         fig = plt.figure(1, figsize=(8, 5 * n_subplots))
 
         curves = self.dam.curves
-        pun_orders = self.dam.punOrders
+        pun_orders = getattr(self.dam, "punOrders", [])
 
         l = 1
         for location in locations:

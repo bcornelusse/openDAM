@@ -1,7 +1,7 @@
-openDAM\.model\.ComplexOrder module
-===================================
+openDAM.model.ComplexOrder module
+=================================
 
 .. automodule:: openDAM.model.ComplexOrder
-    :members:
-    :undoc-members:
-    :show-inheritance:
+   :members:
+   :show-inheritance:
+   :undoc-members:

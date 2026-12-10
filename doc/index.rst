@@ -8,9 +8,23 @@ Welcome to openDAM's documentation!
 
 .. toctree::
    :maxdepth: 2
+   :caption: Overview
 
    intro
    includeme
+
+.. toctree::
+   :maxdepth: 2
+   :caption: Technical Guide
+
+   architecture
+   mathematical_models
+   paper_reproduction
+
+.. toctree::
+   :maxdepth: 3
+   :caption: API Reference
+
    modules
 
 Indices and tables
@@ -19,4 +33,3 @@ Indices and tables
 * :ref:`genindex`
 * :ref:`modindex`
 * :ref:`search`
-

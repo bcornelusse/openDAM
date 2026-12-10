@@ -14,10 +14,10 @@ class ComplexOrder(Bid):
     :param location: a zone id.
     """
 
-    def __init__(self, id=0, curves={}, FT=0.0, VT=0.0, LG_down=None, LG_up=None, SSperiods=0, location=None):
+    def __init__(self, id=0, curves=None, FT=0.0, VT=0.0, LG_down=None, LG_up=None, SSperiods=0, location=None):
         Bid.__init__(self, location=location, type='CO')
         self.complex_id = id
-        self.curves = curves
+        self.curves = curves if curves is not None else {}
         self.FT = FT
         self.VT = VT
         self.ramp_down = LG_down

@@ -78,6 +78,7 @@ class GMEImporter:
         # Read bids, create pun orders, demand and supply curves
         self.demand_orders = OrdersList()
         self.pun_orders = OrdersList()
+        self._awarded_pun_rows = []
         self.awarded_pun_quantities = pd.DataFrame(columns=["DAY_ID", "PERIOD", "PUN_ID", "AWARDED_QUANTITY"])
         self.supply_orders = OrdersList()
         self.read_bids()
@@ -85,8 +86,8 @@ class GMEImporter:
         self.all_periods = self.all_periods.union(self.merge_bid_periods())
         self.all_zones = self.all_zones.union(self.merge_bid_zones())
 
-        # Assign a unique ID to each zone.
-        self.zone_id = dict(zip(self.all_zones, range(1, len(self.all_zones) + 1)))
+        # Assign a unique, deterministic ID to each zone.
+        self.zone_id = dict(zip(sorted(self.all_zones), range(1, len(self.all_zones) + 1)))
 
         # Prices
         self.real_prices = self.read_prices()
@@ -110,15 +111,23 @@ class GMEImporter:
         Read bids contained in file yyyymmddMGPOffertePubbliche.xml and dispatch by type (PUN, demand, supply)
 
         """
-
-        # Unzip
-        zip_file_path = self.path + u'/%sMGPOffertePubbliche.zip' % self.date
-        zip_ref = zipfile.ZipFile(zip_file_path, 'r')
-        zip_ref.extractall(self.path)
-        zip_ref.close()
+        xml_file_path = os.path.join(self.path, f"{self.date}MGPOffertePubbliche.xml")
+        extracted_here = False
+        if not os.path.exists(xml_file_path):
+            zip_candidates = [
+                os.path.join(self.path, f"{self.date}MGPOffertePubbliche.zip"),
+                os.path.join(self.path, f"{self.date}MGP_OffertePubbliche.zip"),
+            ]
+            zip_file_path = next((p for p in zip_candidates if os.path.exists(p)), None)
+            if zip_file_path is None:
+                raise FileNotFoundError(
+                    f"Could not find {xml_file_path} or ZIP archive in {zip_candidates}"
+                )
+            with zipfile.ZipFile(zip_file_path, 'r') as zip_ref:
+                zip_ref.extractall(self.path)
+            extracted_here = True
 
         # Parse
-        xml_file_path = self.path + u'/%sMGPOffertePubbliche.xml' % self.date
         tree = etree.parse(xml_file_path)
 
         for order in tree.xpath(u'/NewDataSet/OfferteOperatori'):
@@ -148,19 +157,21 @@ class GMEImporter:
             elif o.order_type == u'PUN':
                 last_pun_id = self.pun_orders.add(o)
                 q = float(order.find(u'AWARDED_QUANTITY_NO').text)
-                self.awarded_pun_quantities = self.awarded_pun_quantities.append(dict(DAY_ID=self.date,
-                                                                                      PERIOD=o.period,
-                                                                                      PUN_ID=last_pun_id,
-                                                                                      AWARDED_QUANTITY=q),
-                                                                                 ignore_index=True)
+                self._awarded_pun_rows.append(
+                    dict(DAY_ID=self.date, PERIOD=o.period, PUN_ID=last_pun_id, AWARDED_QUANTITY=q)
+                )
             elif o.order_type == u'SUPPLY':
                 self.supply_orders.add(o)
             else:
-                raise ("Order %s cannot be affected to an OrdersList of a known type" % o)
+                raise ValueError("Order %s cannot be affected to an OrdersList of a known type" % o)
 
-        # Delete unzipped xml
+        if self._awarded_pun_rows:
+            self.awarded_pun_quantities = pd.DataFrame(self._awarded_pun_rows)
+
+        # Delete unzipped xml only if we extracted it during this call
         del tree
-        os.remove(xml_file_path)
+        if extracted_here and os.path.exists(xml_file_path):
+            os.remove(xml_file_path)
         print("Done for bids")
 
     def read_network_data(self):
@@ -197,7 +208,7 @@ class GMEImporter:
                 connection_data[line_id][period] = [0, limit]
                 line_id += 1
 
-        self.connections = {v: k for (k, v) in connections.iteritems()}
+        self.connections = {v: k for (k, v) in connections.items()}
         self.connection_data = connection_data
 
         print(u'Done reading lines')
@@ -232,14 +243,16 @@ class GMEImporter:
         all_zones_plus_PUN = list(self.all_zones)
         all_zones_plus_PUN.extend([u'PUN', u'NAT'])
 
-        prices = pd.DataFrame(columns=["DAY_ID", "Period"] + all_zones_plus_PUN)
+        price_rows = []
         tree = etree.parse(self.path + u'/%sMGPPrezzi.xml' % self.date)
         for l in tree.xpath(u'/NewDataSet/Prezzi'):
             zone_price = dict(Period=int(l.find("Ora").text), DAY_ID=self.date)
             for zone in all_zones_plus_PUN:
                 price = float(l.find(zone).text.replace(u',', u'.'))
                 zone_price[zone] = price
-            prices = prices.append(zone_price, ignore_index=True)
+            price_rows.append(zone_price)
+
+        prices = pd.DataFrame(price_rows, columns=["DAY_ID", "Period"] + all_zones_plus_PUN)
 
         print("Done reading and exporting price results")
         return prices
@@ -290,7 +303,7 @@ class GMEImporter:
         table = u'LINES'
         print("%s to sql" % table)
         data = []
-        for connection_id, value in self.connections.iteritems():
+        for connection_id, value in self.connections.items():
             id_from_zone = self.zone_id[value[0]]
             id_to_zone = self.zone_id[value[1]]
             if split_by_period:
@@ -309,8 +322,8 @@ class GMEImporter:
         print("%s to sql" % table)
         data = []
 
-        for connection_id, periods in self.connection_data.iteritems():
-            for period, capacities in periods.iteritems():
+        for connection_id, periods in self.connection_data.items():
+            for period, capacities in periods.items():
                 if split_by_period:
                     day_id = self.pun_decomposition_day_id(period)
                     data.append([day_id, connection_id, 1, capacities[0], capacities[1]])
@@ -424,6 +437,7 @@ if __name__ == "__main__":
                         default='20180110', required=True)
     parser.add_argument("--append",
                         help="Append to existing database",
+                        action="store_true",
                         default=False)
     parser.add_argument("--split",
                         help="Split daily data hour by hour",
@@ -434,11 +448,16 @@ if __name__ == "__main__":
 
     path = args.path
     database_name = args.database
+    db_path = (
+        database_name
+        if os.path.isabs(database_name) or os.path.dirname(database_name)
+        else os.path.join(path, database_name)
+    )
 
-    if not args.append and database_name in os.listdir('.'):
-        os.remove(database_name)
+    if not args.append and os.path.exists(db_path):
+        os.remove(db_path)
 
-    conn = sqlite3.connect(database_name)
+    conn = sqlite3.connect(db_path)
 
     if not args.append:
         create_tables(conn)

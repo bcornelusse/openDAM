@@ -1,7 +1,7 @@
-openDAM\.test\.testComplexOrders module
-=======================================
+openDAM.test.testComplexOrders module
+=====================================
 
 .. automodule:: openDAM.test.testComplexOrders
-    :members:
-    :undoc-members:
-    :show-inheritance:
+   :members:
+   :show-inheritance:
+   :undoc-members:

@@ -2,96 +2,90 @@
 Documentation
 =============
 
-`Read the doc <http://openDAM.readthedocs.io/en/latest/>`__ for more information.
+`Online documentation <https://bcornelusse.github.io/openDAM/>`__ is published on GitHub Pages.
 
-Alternatively you can generate the documentation yourself if you have sphinx installed:
+Alternatively you can generate the documentation yourself with Sphinx:
 
 ::
 
-    cd <to the root of the project>
-    sphinx-apidoc -o doc/ openDAM/ -f --separate
-    cd doc; make html; cd ..
+    uv sync --extra docs
+    uv run sphinx-apidoc -o doc/ openDAM/ -f --separate
+    uv run sphinx-build -b html doc doc/_build/html
 
-The html doc is in ``_build/html``
+The HTML documentation is generated in ``doc/_build/html``.
 
 ============
 Installation
 ============
 
 1. Download the code from `Github <https://github.com/bcornelusse/openDAM>`__
-2. We highly recommend to use an Anaconda distribution
+2. Install Python 3.11+ and `uv <https://docs.astral.sh/uv/>`__, and ensure a valid Gurobi installation/license (``gurobi.lic``) is available.
+3. Create the virtual environment and install dependencies (Pyomo, ``gurobipy``, pandas, numpy, matplotlib, lxml):
 
- a. download and install `Anaconda <https://www.anaconda.com/download/>`__ for Python 2.7 and your specific OS.
+::
 
- b. Create one environement for this project
+    uv sync --extra dev
 
- ::
-
-    conda create --name python_DAM --file conda-{platform}.txt
-
- where "{platform}" must match your OS. Checkout `this
- reference <https://conda.io/docs/user-guide/tasks/manage-environments.html>`__
- for more information about how to manage Anaconda environments.
-
- c. Activate the environment
-
- For Windows:
-
- ::
-
-    activate python_DAM
-
- For OSX and Linux,
-
- ::
-
-    source activate python_DAM
-
-The code is currently tuned for CPLEX.
+The default solver is Gurobi via Pyomo's ``gurobi_direct`` interface (``gurobipy``). You can switch to CPLEX by passing ``--solver cplex`` or setting ``OPENDAM_SOLVER=cplex``.
 
 =======================
 Running the application
 =======================
 
-1. First, run ``create_dam_db_from_csv.py`` from ``openDAM/dataio/`` to generate an sqlite database, taking as default source scripts the CSV files in folder data/tests. The resulting sqlite database can be browsed using any client for Sqlite.
+1. First, generate the SQLite database from the CSV files in ``data/``:
 
-   * You can modify the call to ``create_dam_db_from_csv.py`` if you want to use other input CSV files.
+::
 
-2. Run ``python openDAM`` from the master directory with either the ``--all`` option, or another option if you want to run a particular day.
+    uv run python openDAM/dataio/create_dam_db_from_csv.py -p data -d tests.sqlite3
+
+2. Run ``openDAM`` from the project root with either ``--all`` or ``-c <DAY_ID>``:
+
+::
+
+    uv run python -m openDAM -p data -d tests.sqlite3 --all
+
+3. Run the test suite with pytest:
+
+::
+
+    uv run pytest -v
+
+.. gme-data-start
 
 ========
 GME Data
 ========
 
-The Italian market data can be freely downloaded from the website of the Italian market operator.
-The raw data required to run the model is stored in 4 different XML files, named:
+.. warning::
 
-1. YYYYMMDDMGPOffertePubbliche.xml, located in a zip file named YYYYMMDDMGPOffertePubbliche.zip, contained in another zip file named YYYYMMDDOfferteFree_Pubbliche.zip. The xml file contains the real market order data;
-2. YYYYMMDDMGPLimitiTransito.xml, containing the network capacity limits;
-3. YYYYMMDDMGPPrezzi.xml , containing the official prices used for comparison;
-4. YYYYMMDDMGPQuantita, containing the flows coming from the non-GME zones;
+   The direct download links used in the original 2018 paper and README are **broken** (returning HTTP 404). See the *Obtaining the Historical January 2018 GME Data* section in ``doc/paper_reproduction.rst`` (or the updated GME portal at https://www.mercatoelettrico.org/en-us/Home/Results/Electricity/MGP/Download) for step-by-step instructions to retrieve the historical XML archives.
 
-where YYYYMMDD is the date of the requested day in the format: year, month and day.
-These files can be freely downloaded from the following links, for example for January 27th, 2018:
+The raw Italian market data required to run the model consists of 4 XML files per day ``YYYYMMDD``:
 
-1. https://www.mercatoelettrico.org/en/Download/DownloadDati.aspx?val=OfferteFree_Pubbliche
-2. https://www.mercatoelettrico.org/It/WebServerDataStore/MGP_LimitiTransito/20180127MGPLimitiTransito.xml
-3. https://www.mercatoelettrico.org/It/WebServerDataStore/MGP_Prezzi/20180127MGPPrezzi.xml
-4. https://www.mercatoelettrico.org/It/WebServerDataStore/MGP_Quantita/20180127MGPQuantita.xml
+1. ``YYYYMMDDMGPOffertePubbliche.xml`` (or ``YYYYMMDDMGPOffertePubbliche.zip`` / ``YYYYMMDDMGP_OffertePubbliche.zip``), containing the public market bids and offers;
+2. ``YYYYMMDDMGPLimitiTransito.xml``, containing the network transmission capacity limits;
+3. ``YYYYMMDDMGPPrezzi.xml``, containing the official prices used for comparison;
+4. ``YYYYMMDDMGPQuantita.xml``, containing the flows coming from non-GME zones.
 
-Then, they can be imported into a suitable SQL database by running the Python script GME_xml_importer.py.
+Once downloaded into ``data/gme_201801/``, they can be imported into a SQLite database using ``GME_xml_importer.py``:
 
-Assuming your data is in the folder ``data``, you can do this by running ``python openDAM/dataio/GME_xml_importer.py --split -p data/ -d test.sqlite3 --from_date=20180110 --to_date=20180110``.
-The ``--split`` option generates a problem per period.
+::
 
-Then you can run from the master directory
-``python openDAM -p openDAM\dataio -d test.sqlite3 -c 2018011019 --pun_strategy=Advanced``
+    uv run python openDAM/dataio/GME_xml_importer.py --split -p data/gme_201801 -d test.sqlite3 --from_date=20180110 --to_date=20180110
 
-See also ``GME_xml_importer.py --help`` for further details.
+The ``--split`` option generates one problem per hourly period. You can then run from the project root:
+
+::
+
+    uv run python -m openDAM -p data/gme_201801 -d test.sqlite3 -c 2018011019 --pun_strategy=Advanced
+
+See also ``uv run python openDAM/dataio/GME_xml_importer.py --help`` for further details.
+
+.. gme-data-end
 
 ==============================
 Generating random block orders
 ==============================
 
-Random block orders can be added to a database by running ``python openDAM/dataio/generate_block_orders.py``.
+Random block orders can be added to a database by running ``uv run python openDAM/dataio/generate_block_orders.py``.
 Parameters defining block properties must be modified directly inside this file (they are not accessible through command line arguments).

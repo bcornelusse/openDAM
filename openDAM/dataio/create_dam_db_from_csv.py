@@ -30,6 +30,13 @@ def create_tables(conn, tables=None):
         curs.execute("CREATE TABLE %s (%s);" % (table, TABLES[table]))
 
 
+def _resolve_csv_path(path, table):
+    lower_path = os.path.join(path, f"{table.lower()}.csv")
+    if os.path.exists(lower_path):
+        return lower_path
+    return os.path.join(path, f"{table}.csv")
+
+
 def load_csv_data(conn, path):
     """
     Create table content from input files in CSV format.
@@ -40,7 +47,8 @@ def load_csv_data(conn, path):
 
     for table in TABLES.keys():
         print('Processing %s' % table)
-        df = pandas.read_csv('%s/%s.csv' % (path, table), index_col="DAY_ID")
+        csv_path = _resolve_csv_path(path, table)
+        df = pandas.read_csv(csv_path, index_col="DAY_ID", encoding="utf-8-sig")
         df.to_sql(table, conn, if_exists="append")
 
 def insert_in_table(conn, table_name, data):
@@ -55,7 +63,21 @@ def insert_in_table(conn, table_name, data):
 
 
 def get_col_names(table_name):
-    return [col.split(u' ')[0] for col in TABLES[table_name].split(u', ')]
+    return [col.split(' ')[0] for col in TABLES[table_name].split(', ')]
+
+
+def create_db_from_csv(path, db_name):
+    """Create a SQLite database from CSV files in ``path``."""
+    absolute_db_path = os.path.join(path, db_name)
+    if os.path.exists(absolute_db_path):
+        os.remove(absolute_db_path)
+    conn = sqlite3.connect(absolute_db_path)
+    try:
+        create_tables(conn)
+        load_csv_data(conn, path)
+    finally:
+        conn.close()
+    return absolute_db_path
 
 
 if __name__ == "__main__":
@@ -68,16 +90,5 @@ if __name__ == "__main__":
                         default='tests.sqlite3')
 
     args = parser.parse_args()
-
-    path = args.path
-    dbName = args.database
-
-    absolute_db_path = "%s/%s" % (path, dbName)
-    if dbName in os.listdir(path):
-        os.remove(absolute_db_path)
-    conn = sqlite3.connect(absolute_db_path)
-
-    create_tables(conn)
-    load_csv_data(conn, path)
-
+    create_db_from_csv(args.path, args.database)
     print("DONE")

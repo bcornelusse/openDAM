@@ -1,7 +1,7 @@
-openDAM\.model\.Zone module
-===========================
+openDAM.model.Zone module
+=========================
 
 .. automodule:: openDAM.model.Zone
-    :members:
-    :undoc-members:
-    :show-inheritance:
+   :members:
+   :show-inheritance:
+   :undoc-members:

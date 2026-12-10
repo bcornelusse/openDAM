@@ -1,10 +1,11 @@
-openDAM\.conf package
-=====================
+openDAM.conf package
+====================
 
 Submodules
 ----------
 
 .. toctree::
+   :maxdepth: 4
 
    openDAM.conf.options
 
@@ -12,6 +13,6 @@ Module contents
 ---------------
 
 .. automodule:: openDAM.conf
-    :members:
-    :undoc-members:
-    :show-inheritance:
+   :members:
+   :show-inheritance:
+   :undoc-members:

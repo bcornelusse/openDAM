@@ -1,7 +1,7 @@
-openDAM\.model\.dam module
-==========================
+openDAM.model.dam module
+========================
 
 .. automodule:: openDAM.model.dam
-    :members:
-    :undoc-members:
-    :show-inheritance:
+   :members:
+   :show-inheritance:
+   :undoc-members:

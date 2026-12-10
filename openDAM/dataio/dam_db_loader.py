@@ -13,16 +13,17 @@ from openDAM.model.pun_dam_model import PUN_DAM
 
 
 class Loader:
+    """SQLite loader that constructs :py:class:`~openDAM.model.dam.DAM` instances."""
 
     def __init__(self, db_path, db_name):
         """
-        Generate an instance of the :py:class:DAM from a sqlite database.
+        Generate an instance of :py:class:`~openDAM.model.dam.DAM` from a SQLite database.
 
-        IMPORTANT: some general options deactivate reading of some columns. E.g. if options.APPLY MIC is False,
-        we set FT abd VT = 0 irrespectively of their value in the database
+        IMPORTANT: some general options deactivate reading of some columns. E.g. if ``options.APPLY_MIC`` is False,
+        we set FT and VT = 0 irrespectively of their value in the database.
 
         :param db_path: Path to the folder containing the sqlite database.
-        :param db_name: name of the sqlite3 file.
+        :param db_name: Name of the sqlite3 file.
         """
 
         self.conn = sqlite3.connect("%s/%s" % (db_path, db_name))  #: connection to the database
@@ -67,7 +68,13 @@ class Loader:
         if pun_orders:
             return PUN_DAM(day, zones, curves, block_orders, pun_orders, lines, loader=self)
         else:
-            return COMPLEX_DAM(day, zones, curves, block_orders, pun_orders, lines)
+            return COMPLEX_DAM(day, zones, curves, block_orders, complex_orders, lines)
+
+    def close(self):
+        """Close the underlying SQLite connection."""
+        if self.conn is not None:
+            self.conn.close()
+            self.conn = None
 
     def _read_day_info(self, day):
         self.curs.execute('select NPERIODS from DAYS where day_id = %d' % day)

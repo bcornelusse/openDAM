@@ -1,7 +1,7 @@
-openDAM\.model\.StepCurve module
-================================
+openDAM.model.StepCurve module
+==============================
 
 .. automodule:: openDAM.model.StepCurve
-    :members:
-    :undoc-members:
-    :show-inheritance:
+   :members:
+   :show-inheritance:
+   :undoc-members:

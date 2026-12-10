@@ -1,7 +1,7 @@
-openDAM\.model\.Line module
-===========================
+openDAM.model.Line module
+=========================
 
 .. automodule:: openDAM.model.Line
-    :members:
-    :undoc-members:
-    :show-inheritance:
+   :members:
+   :show-inheritance:
+   :undoc-members:

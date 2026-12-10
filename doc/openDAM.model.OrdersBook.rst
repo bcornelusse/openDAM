@@ -1,7 +1,7 @@
-openDAM\.model\.OrdersBook module
-=================================
+openDAM.model.OrdersBook module
+===============================
 
 .. automodule:: openDAM.model.OrdersBook
-    :members:
-    :undoc-members:
-    :show-inheritance:
+   :members:
+   :show-inheritance:
+   :undoc-members:

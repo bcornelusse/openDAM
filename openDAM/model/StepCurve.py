@@ -4,7 +4,7 @@ from openDAM.model.SinglePeriodBid import *
 
 class StepCurve(Bid):
 
-    def __init__(self, points=[], period=0, location=None):
+    def __init__(self, points=None, period=0, location=None):
         """
         Volumes are negative for demand bids.
 
@@ -13,6 +13,9 @@ class StepCurve(Bid):
         :param location: Location of the curve
         """
         Bid.__init__(self, location=location)
+        if points is None:
+            points = []
+        points = list(points)
         assert(len(points) > 0)
         assert(points[0][0] == 0.0)
         self.period = period

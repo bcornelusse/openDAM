@@ -16,5 +16,5 @@ class Zone:
         self.maximum_price = maximum_price
 
     def __str__(self):
-        print("Zone %s,id %d" % (self.name, self.id))
+        return "Zone %s, id %d" % (self.name, self.id)
 

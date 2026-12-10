@@ -1,10 +1,10 @@
 import abc
 
-class Bid(object):
+class Bid(abc.ABC):
     """
     Abstract class for all types of Bids.
     """
-    __metaclass__ = abc.ABCMeta
+
     def __init__(self, location=None, type='B'):
         self.acceptance = None #: Acceptance variable, in [0,1], result of the computation
         self.location = location #: Zone where the bid is located

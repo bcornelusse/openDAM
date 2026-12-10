@@ -1,7 +1,7 @@
-openDAM\.model\.PunOrder module
-===============================
+openDAM.model.PunOrder module
+=============================
 
 .. automodule:: openDAM.model.PunOrder
-    :members:
-    :undoc-members:
-    :show-inheritance:
+   :members:
+   :show-inheritance:
+   :undoc-members:

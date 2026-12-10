@@ -1,0 +1,75 @@
+/* Expand sphinx-book-theme page and article containers to match the browser width */
+.bd-page-width {
+    max-width: 100% !important;
+}
+
+.bd-main .bd-content,
+.bd-main .bd-content .bd-article-container {
+    max-width: 100% !important;
+}
+
+/* Preserve image aspect ratio and prevent overflow */
+.bd-article img {
+    height: auto !important;
+    max-width: 100%;
+}
+
+/* Allow tables to wrap text cleanly instead of overflowing */
+table td,
+table th {
+    white-space: normal !important;
+}
+
+/* Consistent admonition highlight colors:
+   - Orange: exercises, tasks, questions
+   - Green: tips
+   - Red: warnings
+   - Blue: notes, pedagogical goals, other */
+div.admonition.admonition-exercise,
+div.admonition.admonition-task,
+div.admonition.admonition-question {
+    border-color: #ea580c;
+}
+div.admonition.admonition-exercise > .admonition-title,
+div.admonition.admonition-task > .admonition-title,
+div.admonition.admonition-question > .admonition-title {
+    background-color: rgba(234, 88, 12, 0.12);
+}
+div.admonition.admonition-exercise > .admonition-title:after,
+div.admonition.admonition-task > .admonition-title:after,
+div.admonition.admonition-question > .admonition-title:after {
+    color: #ea580c;
+}
+
+div.admonition.tip {
+    border-color: #16a34a;
+}
+div.admonition.tip > .admonition-title {
+    background-color: rgba(22, 163, 74, 0.12);
+}
+div.admonition.tip > .admonition-title:after {
+    color: #16a34a;
+}
+
+div.admonition.warning {
+    border-color: #dc2626;
+}
+div.admonition.warning > .admonition-title {
+    background-color: rgba(220, 38, 38, 0.12);
+}
+div.admonition.warning > .admonition-title:after {
+    color: #dc2626;
+}
+
+div.admonition.note,
+div.admonition.admonition-pedagogical-goal {
+    border-color: #2563eb;
+}
+div.admonition.note > .admonition-title,
+div.admonition.admonition-pedagogical-goal > .admonition-title {
+    background-color: rgba(37, 99, 235, 0.12);
+}
+div.admonition.note > .admonition-title:after,
+div.admonition.admonition-pedagogical-goal > .admonition-title:after {
+    color: #2563eb;
+}

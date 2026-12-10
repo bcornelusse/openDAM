@@ -1,10 +1,11 @@
-openDAM\.model package
-======================
+openDAM.model package
+=====================
 
 Submodules
 ----------
 
 .. toctree::
+   :maxdepth: 4
 
    openDAM.model.Bid
    openDAM.model.BlockBid
@@ -23,6 +24,6 @@ Module contents
 ---------------
 
 .. automodule:: openDAM.model
-    :members:
-    :undoc-members:
-    :show-inheritance:
+   :members:
+   :show-inheritance:
+   :undoc-members:

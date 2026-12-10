@@ -33,7 +33,7 @@ class OrdersBook:
                 if t not in self.periods:
                     self.periods.add(t)
         else:
-            raise "Error"
+            raise ValueError(f"Unknown bid type: {bid.type}")
 
     def get_last_id(self):
         return len(self.bids)

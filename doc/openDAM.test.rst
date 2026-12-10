@@ -1,17 +1,19 @@
-openDAM\.test package
-=====================
+openDAM.test package
+====================
 
 Submodules
 ----------
 
 .. toctree::
+   :maxdepth: 4
 
    openDAM.test.testComplexOrders
+   openDAM.test.testPunAndPipeline
 
 Module contents
 ---------------
 
 .. automodule:: openDAM.test
-    :members:
-    :undoc-members:
-    :show-inheritance:
+   :members:
+   :show-inheritance:
+   :undoc-members:
